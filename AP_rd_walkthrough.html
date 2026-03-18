@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AP R&D BOTEC — Logic Chain</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8f9fa; color: #1a1a2e; padding: 40px 20px; }
+  .container { max-width: 860px; margin: 0 auto; }
+  h1 { color: #2B5797; font-size: 26px; margin-bottom: 6px; }
+  .subtitle { color: #666; font-size: 15px; margin-bottom: 36px; }
+
+  .section-intro {
+    background: white; border: 1px solid #dde3ea; border-radius: 10px;
+    padding: 24px 28px; margin-bottom: 12px;
+  }
+  .section-intro h2 { font-size: 18px; color: #1a1a2e; font-weight: 700; margin-bottom: 10px; }
+  .section-intro p { font-size: 14px; line-height: 1.7; color: #444; }
+
+  .step {
+    background: white; border: 1px solid #dde3ea; border-radius: 10px;
+    padding: 20px 24px; position: relative;
+  }
+  .step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .step-num {
+    background: #2B5797; color: white; font-weight: 700; font-size: 13px;
+    width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .step-title { font-weight: 700; font-size: 16px; color: #2B5797; }
+  .step-body { margin-left: 40px; font-size: 14px; line-height: 1.6; color: #333; }
+  .step-body .val { font-weight: 700; color: #1a1a2e; }
+  .step-body .range { color: #888; font-size: 13px; }
+  .step-body .note { color: #888; font-size: 12px; font-style: italic; margin-top: 4px; }
+
+  .arrow-container { display: flex; justify-content: center; height: 36px; }
+  .arrow { width: 2px; height: 100%; background: #2B5797; position: relative; }
+  .arrow::after {
+    content: ''; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    border-left: 7px solid transparent; border-right: 7px solid transparent;
+    border-top: 10px solid #2B5797;
+  }
+
+  .multiply { display: flex; justify-content: center; align-items: center; height: 36px; position: relative; }
+  .multiply-line { width: 2px; height: 100%; background: #2B5797; }
+  .multiply-badge {
+    position: absolute; background: white; border: 2px solid #2B5797;
+    border-radius: 50%; width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14px; color: #2B5797;
+  }
+
+  .result-step { background: #e8f0fe; border: 2px solid #2B5797; }
+
+  .chart-container {
+    margin: 12px 0 8px 40px; padding: 16px; background: #fafbfc;
+    border: 1px solid #eee; border-radius: 8px; max-width: 600px;
+  }
+  .chart-container canvas { max-height: 300px; }
+
+  /* D3 comparison chart styles */
+  .d3-chart-wrapper {
+    background: white; border-radius: 10px; border: 1px solid #dde3ea;
+    padding: 24px 28px 16px; margin-bottom: 32px;
+  }
+  .d3-chart-wrapper h2 { font-size: 18px; font-weight: 700; color: #1a1a2e; margin-bottom: 4px; }
+  .d3-chart-wrapper .chart-subtitle { font-size: 14px; color: #6b7280; margin-bottom: 16px; }
+  .legend {
+    display: flex; gap: 20px; margin-bottom: 16px; font-size: 13px; color: #6b7280; flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-swatch-range { width: 24px; height: 5px; border-radius: 3px; background: #c7d2fe; }
+  .legend-swatch-best { width: 9px; height: 9px; border-radius: 50%; background: #4338ca; }
+  .legend-swatch-point { width: 9px; height: 9px; border-radius: 50%; background: #4338ca; opacity: 0.5; }
+  .d3-tooltip {
+    position: absolute; pointer-events: none; background: #1a1a2e; color: white;
+    padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15); opacity: 0; transition: opacity 0.15s; z-index: 10;
+  }
+  .type-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .section-divider {
+    display: flex; align-items: center; gap: 16px; margin: 36px 0 28px;
+  }
+  .section-divider::before, .section-divider::after {
+    content: ''; flex: 1; height: 1px; background: #dde3ea;
+  }
+  .section-divider span {
+    font-size: 13px; font-weight: 600; color: #2B5797; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap;
+  }
+
+  .breakdown {
+    margin-left: 40px; margin-top: 12px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+  }
+  .species-card {
+    background: #f8f9fa; border: 1px solid #dde3ea; border-radius: 8px;
+    padding: 10px 14px; text-align: center;
+  }
+  .species-card .name { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+  .species-card .life-yrs { font-size: 18px; font-weight: 700; color: #2B5797; margin: 4px 0; }
+  .species-card .detail { font-size: 11px; color: #888; }
+
+  .overlay-note {
+    margin-top: 24px; padding: 16px 20px;
+    background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px;
+    font-size: 13px; line-height: 1.6; color: #664d03;
+  }
+  .sensitivity {
+    margin-top: 24px; padding: 16px 20px;
+    background: white; border: 1px solid #dde3ea; border-radius: 8px; font-size: 13px; line-height: 1.6;
+  }
+  .sensitivity h3 { font-size: 14px; color: #2B5797; margin-bottom: 8px; }
+  .sens-bar { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .sens-label { width: 140px; font-size: 12px; color: #555; text-align: right; }
+  .sens-track { flex: 1; height: 8px; background: #eee; border-radius: 4px; }
+  .sens-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #a8c4e0, #2B5797); }
+  .sens-range { font-size: 11px; color: #888; width: 50px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>What Does $1M of Alt Protein R&D Buy?</h1>
+  <p class="subtitle">Walkthrough from R&D to animal-life-years averted</p>
+
+  <!-- ================================================================ -->
+  <!-- PART 1: The problem — estimates vary wildly                      -->
+  <!-- ================================================================ -->
+
+  <div class="section-intro">
+    <h2>AP R&D is hard to model</h2>
+    <p>
+      Cost-effectiveness estimates of alt protein R&D vary by <strong>orders of magnitude</strong> across evaluators.
+      This isn't unusual for speculative, long-time-horizon interventions — but it means the choice of model matters a lot.
+      The chart below shows estimated SROI multiples from different OP evaluators (higher = more cost-effective).
+    </p>
+  </div>
+
+  <!-- D3 comparison chart -->
+  <div class="d3-chart-wrapper">
+    <div class="legend">
+      <div class="legend-item"><div class="legend-swatch-range"></div><span>Low–High range</span></div>
+      <div class="legend-item"><div class="legend-swatch-best"></div><span>Best guess</span></div>
+      <div class="legend-item"><div class="legend-swatch-point" style="opacity:0.45"></div><span>Point estimate only</span></div>
+      <div class="legend-item"><div class="legend-swatch-range" style="background:#d1d5db"></div><span>Generic R&D (benchmark)</span></div>
+    </div>
+    <div id="d3chart"></div>
+    <p style="font-size: 12px; color: #9ca3af; margin-top: 12px; line-height: 1.5;">
+      OP SROI multiples on a log scale. Generic R&D estimates (Tom D, Matt C) shown for comparison.
+      The 4+ order-of-magnitude spread across AP R&D evaluators reflects genuine disagreement about key model inputs.
+    </p>
+  </div>
+
+  <!-- Transition -->
+  <div class="section-divider"><span>Digging into one model</span></div>
+
+  <div class="section-intro" style="margin-bottom: 24px;">
+    <p>
+      The rest of this page walks through <strong>Abhi's model</strong> in detail. The goal is to make the reasoning transparent
+      so you can see exactly which assumptions drive the estimate — and which you might want to adjust.
+    </p>
+    <p style="margin-top: 8px;">Conceptually, the model works like this:</p>
+  </div>
+
+  <!-- Conceptual diagram -->
+  <div class="step" style="margin-bottom: 0;">
+    <svg viewBox="0 0 560 320" style="display:block; margin: 8px auto 12px; max-width: 520px; width: 100%;" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ah" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6Z" fill="#555"/></marker>
+        <marker id="ah-dashed" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6Z" fill="#aaa"/></marker>
+      </defs>
+      <!-- Volume sold — top -->
+      <rect x="210" y="16" width="140" height="44" rx="6" fill="#f3f3f3" stroke="#999" stroke-width="1.2"/>
+      <text x="280" y="44" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#222">Volume sold</text>
+      <!-- Rate of sales — primary (blue fill, solid) -->
+      <rect x="40" y="128" width="160" height="44" rx="6" fill="#d6e4f0" stroke="#2B5797" stroke-width="1.5"/>
+      <text x="120" y="156" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="600" fill="#222">Rate of sales</text>
+      <!-- Distribution — primary (blue fill, solid) -->
+      <rect x="340" y="128" width="160" height="44" rx="6" fill="#d6e4f0" stroke="#2B5797" stroke-width="1.5"/>
+      <text x="420" y="156" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="600" fill="#222">Distribution</text>
+      <!-- No of items — secondary (dotted, faded) -->
+      <rect x="200" y="248" width="140" height="44" rx="6" fill="#fafafa" stroke="#bbb" stroke-width="1" stroke-dasharray="5,3"/>
+      <text x="270" y="276" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#999">No of items</text>
+      <!-- Number of stores — secondary (dotted, faded) -->
+      <rect x="380" y="248" width="160" height="44" rx="6" fill="#fafafa" stroke="#bbb" stroke-width="1" stroke-dasharray="5,3"/>
+      <text x="460" y="276" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#999">Number of stores</text>
+      <!-- Solid arrows: primary relationships -->
+      <line x1="160" y1="128" x2="248" y2="64" stroke="#555" stroke-width="1.3" marker-end="url(#ah)"/>
+      <line x1="395" y1="128" x2="315" y2="64" stroke="#555" stroke-width="1.3" marker-end="url(#ah)"/>
+      <line x1="200" y1="150" x2="336" y2="150" stroke="#555" stroke-width="1.3" marker-end="url(#ah)"/>
+      <!-- Dashed arrows: secondary relationships -->
+      <line x1="310" y1="248" x2="396" y2="176" stroke="#aaa" stroke-width="1" stroke-dasharray="5,3" marker-end="url(#ah-dashed)"/>
+      <line x1="460" y1="248" x2="436" y2="176" stroke="#aaa" stroke-width="1" stroke-dasharray="5,3" marker-end="url(#ah-dashed)"/>
+    </svg>
+    <div class="step-body" style="font-size: 13px; line-height: 1.7; margin-top: 0; margin-left: 16px;">
+      <div>&#8226;&ensp;R&D improves products, which improves <u>rate of sales</u>.</div>
+      <div>&#8226;&ensp;Better <u>rate of sales</u> drives more <u>distribution</u> (more items on shelves, more stores carrying the product).</div>
+      <div style="margin-top:8px; color: #555;">My forecasts of how rate of sales and distribution change in response to $1M of marginal R&D are what drive most of the BOTEC.</div>
+      <div class="note" style="margin-top: 6px;"><strong>Note:</strong> In reality, velocity and distribution affect each other — more distribution can actually reduce velocity (e.g. expanding into lower-performing stores dilutes average sales per store). The one-way relationship shown here is a simplification.</div>
+    </div>
+  </div>
+
+  <div class="arrow-container"><div class="arrow"></div></div>
+
+  <!-- ================================================================ -->
+  <!-- PART 2: The step-by-step model                                   -->
+  <!-- ================================================================ -->
+
+  <!-- Step 1: R&D Investment -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">1</div>
+      <div class="step-title">$1M of R&D Investment</div>
+    </div>
+    <div class="step-body">
+      Marginal dollar of public/philanthropic R&D into alternative proteins. ~$400M in R&D is already reflected in current products on the curve — much of the remaining pipeline is not yet fully performed or "baked in."
+      <div class="note"><strong>Where does ~$400M come from?</strong> Alt protein companies raised ~$15B in cumulative capital (2016–2022). We estimate ~10% went to R&D (~$1.5B), and further ~25% of that is the type of R&D we care about (meat- and egg-focused, TRL≤6 work) — giving roughly $375–400M reflected in products currently on shelves.</div>
+    </div>
+  </div>
+
+  <div class="arrow-container"><div class="arrow"></div></div>
+
+  <!-- Step 2: R&D → Rate of Sales -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <div class="step-title">R&D → Better Products → Higher Rate of Sales</div>
+    </div>
+    <div class="step-body">
+      More R&D improves product quality, driving sales increases per store. But returns are <span class="val">diminishing</span> (eta = 0.45).
+      The key insight: <span class="val">$1M moves you along this velocity curve</span> — from current best products (~200%) toward the next generation (~280%).
+      <br>Current best products: <span class="val">~200%</span> rate of sales increase over old-school alternatives.
+      <br>After R&D wins executed: <span class="val">~280%</span> <span class="range">(+26.3% best guess, range 13.2%–39.5%)</span>
+    </div>
+    <div class="chart-container">
+      <canvas id="chart1"></canvas>
+    </div>
+    <div class="step-body">
+      <div class="note">Each marginal $1M of R&D moves you rightward along this curve. The curve flattens as cumulative R&D grows — so the question is how much velocity improvement each dollar still buys.</div>
+      <div class="note" style="margin-top: 6px;"><strong>Method:</strong> Using Nielsen data on velocity and estimates of total R&D deployed.</div>
+    </div>
+  </div>
+
+  <div class="arrow-container"><div class="arrow"></div></div>
+
+  <!-- Step 3: Rate of Sales → Distribution -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">3</div>
+      <div class="step-title">Higher Rate of Sales → More Distribution. More Velocity + More Distribution = New Sales</div>
+    </div>
+    <div class="step-body">
+      Products that sell faster gain shelf space and new retail channels. The relationship is <span class="val">exponential</span> — a product that's merely "okay" barely expands, but one approaching meat-like performance unlocks massive distribution.
+    </div>
+    <div class="chart-container">
+      <canvas id="chart2"></canvas>
+    </div>
+    <div class="step-body">
+      <div class="note">We're currently in the flat part of the curve. The real distribution gains come when products approach the performance of conventional US meat (the black dot at ~400%). Three growth scenarios shown: low (red), medium (blue), high (orange).</div>
+      <div class="note" style="margin-top: 6px;"><strong>Caveat:</strong> This exponential curve doesn't fit very well for old-school products — they don't have as low distribution as this model predicts. But this is very hard to pin down because we don't have good item-number data, only store-level data.</div>
+      <div class="note" style="margin-top: 6px;"><strong>Method:</strong> Estimating distribution using SEC public filings, USDA data, and various news articles.</div>
+    </div>
+  </div>
+
+  <div class="arrow-container"><div class="arrow"></div></div>
+
+  <!-- Step 4: Substitution rate -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">4</div>
+      <div class="step-title">New Sales → Actual Substitution</div>
+    </div>
+    <div class="step-body">
+      Not all new AP tonnes replace animal products — some are incremental consumption.
+      <br>Substitution rate of marginal sale: <span class="val">25%</span> <span class="range">(5% – 33%)</span>
+    </div>
+  </div>
+
+  <div class="arrow-container"><div class="arrow"></div></div>
+
+  <!-- Step 5: Combined R&D → Volume -->
+  <div class="step" style="border-color: #2B5797; border-width: 1.5px;">
+    <div class="step-header">
+      <div class="step-num">5</div>
+      <div class="step-title">R&D → Market Share (Combined Effect)</div>
+    </div>
+    <div class="step-body">
+      Combining steps 2–4: R&D drives an S-curve in market share. We're currently at the very early, flat section.
+      <br>Additional tonnes substituted per $1M: <span class="val" style="font-size: 16px;">~2,991</span> <span class="range">(~91 – ~11,187)</span>
+    </div>
+    <div class="chart-container">
+      <canvas id="chart3"></canvas>
+    </div>
+    <div class="step-body">
+      <div class="note">Assumed peak annual AP volume: 1.5 MMT (0.5 – 2.5 MMT). Over a 10-year acceleration window.</div>
+    </div>
+  </div>
+
+  <div class="multiply">
+    <div class="multiply-line"></div>
+    <div class="multiply-badge">×</div>
+  </div>
+
+  <!-- Step 6: Animal life per tonne -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">6</div>
+      <div class="step-title">Animal-Life-Years per Tonne Replaced</div>
+    </div>
+    <div class="step-body">
+      Each tonne of animal product replaced averts a calculable number of animal-life-years
+      (animals per tonne × lifespan), adjusted for fish feed.
+    </div>
+    <div class="breakdown">
+      <div class="species-card">
+        <div class="name">Chicken</div>
+        <div class="life-yrs">108</div>
+        <div class="detail">yrs / tonne · 35% share</div>
+      </div>
+      <div class="species-card">
+        <div class="name">Pork</div>
+        <div class="life-yrs">8.5</div>
+        <div class="detail">yrs / tonne · 25% share</div>
+      </div>
+      <div class="species-card">
+        <div class="name">Fish</div>
+        <div class="life-yrs">3,014</div>
+        <div class="detail">yrs / tonne · 15% share</div>
+      </div>
+    </div>
+    <div class="step-body" style="margin-top: 10px;">
+      Weighted average: <span class="val">492.1 animal-life-years per tonne</span>
+      <div class="note">Source: Animal Product Impacts Calculations Workbook (Col D × Col J). Beef excluded (25% of mix, negligible animal welfare impact per tonne).</div>
+    </div>
+  </div>
+
+  <div class="arrow-container"><div class="arrow"></div></div>
+
+  <!-- Result -->
+  <div class="step result-step">
+    <div class="step-header">
+      <div class="step-num" style="background: #1a5c2e;">✓</div>
+      <div class="step-title" style="font-size: 18px;">~1.47 million animal-life-years per $1M</div>
+    </div>
+    <div class="step-body">
+      <span class="range">Range: ~29,000 (conservative) – ~12,215,000 (optimistic)</span>
+    </div>
+    <div class="breakdown">
+      <div class="species-card" style="border-color: #2B5797;">
+        <div class="name">Chicken</div>
+        <div class="life-yrs">113K</div>
+        <div class="detail">7.7% of total</div>
+      </div>
+      <div class="species-card" style="border-color: #2B5797;">
+        <div class="name">Pork</div>
+        <div class="life-yrs">6.4K</div>
+        <div class="detail">0.4% of total</div>
+      </div>
+      <div class="species-card" style="border-color: #2B5797;">
+        <div class="name">Fish</div>
+        <div class="life-yrs">1.35M</div>
+        <div class="detail">91.9% of total</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overlay note -->
+  <div class="overlay-note">
+    <strong>Reader applies their own adjustments:</strong><br>
+    These are raw animal-life-years — total lifespan averted, with no moral weights or welfare intensity built in.
+    The donor overlays:<br>
+    &nbsp;&nbsp;① <strong>Moral weights</strong> per species (typically 0–1)<br>
+    &nbsp;&nbsp;② <strong>Suffering intensity</strong> split (Annoying / Hurtful / Disabling / Excruciating, e.g. from Welfare Footprint Project)
+  </div>
+
+  <!-- Sensitivity -->
+  <div class="sensitivity">
+    <h3>What drives the ~400× range?</h3>
+    <div class="sens-bar">
+      <div class="sens-label">Peak AP volume</div>
+      <div class="sens-track"><div class="sens-fill" style="width: 42%;"></div></div>
+      <div class="sens-range">5× range</div>
+    </div>
+    <div class="sens-bar">
+      <div class="sens-label">Substitution rate</div>
+      <div class="sens-track"><div class="sens-fill" style="width: 55%;"></div></div>
+      <div class="sens-range">6.6× range</div>
+    </div>
+    <div class="sens-bar">
+      <div class="sens-label">Composition (fish %)</div>
+      <div class="sens-track"><div class="sens-fill" style="width: 30%;"></div></div>
+      <div class="sens-range">3.5× range</div>
+    </div>
+    <div class="sens-bar">
+      <div class="sens-label">Distribution change</div>
+      <div class="sens-track"><div class="sens-fill" style="width: 65%;"></div></div>
+      <div class="sens-range">14× range</div>
+    </div>
+  </div>
+</div>
+
+<div class="d3-tooltip" id="tooltip"></div>
+
+<script>
+// ========== D3: CEA Comparison Chart ==========
+(() => {
+  const data = [
+    { name: "Tom D",   type: "Generic R&D (for comparison)",  low: 15,     best: 45,      high: 250 },
+    { name: "Matt C",  type: "Generic R&D (for comparison)",  low: 48,     best: 60,      high: 331 },
+    { name: "Abhi",    type: "Alt protein R&D",               low: 21,     best: 1235,    high: 9091 },
+    { name: "Martin",  type: "Alt protein R&D",               low: 2,      best: null,    high: 10000 },
+    { name: "Emma",    type: "Alt protein R&D",               low: null,   best: 50000,   high: null },
+    { name: "Luis",    type: "Alt protein R&D",               low: null,   best: 416667,  high: null },
+  ];
+
+  const margin = { top: 36, right: 40, bottom: 50, left: 80 };
+  const fullWidth = Math.min(804, document.querySelector('.container').offsetWidth - 56);
+  const width = fullWidth - margin.left - margin.right;
+  const rowHeight = 48;
+  const groupGap = 16;
+  const types = [...new Set(data.map(d => d.type))];
+  const totalHeight = data.length * rowHeight + (types.length - 1) * groupGap;
+
+  const svg = d3.select("#d3chart")
+    .append("svg")
+    .attr("width", fullWidth)
+    .attr("height", totalHeight + margin.top + margin.bottom)
+    .append("g")
+    .attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleLog().domain([1, 500000]).range([0, width]).clamp(true);
+
+  const yPositions = {};
+  let currentY = 0, lastType = null;
+  data.forEach(d => {
+    if (lastType && d.type !== lastType) currentY += groupGap;
+    yPositions[d.name] = currentY + rowHeight / 2;
+    currentY += rowHeight;
+    lastType = d.type;
+  });
+
+  const typeColors = { "Alt protein R&D": "#4338ca", "Generic R&D (for comparison)": "#9ca3af" };
+  const rangeFillColor = "#e0e7ff";
+  const rangeColor = "#c7d2fe";
+  const bestColor = "#4338ca";
+
+  // Grid
+  const ticks = [1, 10, 100, 1000, 10000, 100000, 500000];
+  svg.selectAll(".grid").data(ticks).enter().append("line")
+    .attr("x1", d => x(d)).attr("x2", d => x(d))
+    .attr("y1", -8).attr("y2", totalHeight)
+    .attr("stroke", "#f0f0f5");
+
+  // X axis
+  svg.append("g").attr("transform", `translate(0,${totalHeight + 8})`)
+    .call(d3.axisBottom(x).tickValues(ticks).tickFormat(d => d >= 1000 ? d3.format(",")(d) + "x" : d + "x"))
+    .call(g => g.select(".domain").remove())
+    .call(g => g.selectAll(".tick text").attr("fill", "#6b7280").attr("font-size", "12px"));
+
+  svg.append("text").attr("x", width / 2).attr("y", totalHeight + 44)
+    .attr("text-anchor", "middle").attr("fill", "#9ca3af").attr("font-size", "13px")
+    .text("OP SROI multiple (log scale)");
+
+  // Type labels
+  const groupStarts = {};
+  data.forEach(d => { if (!groupStarts[d.type]) groupStarts[d.type] = yPositions[d.name] - rowHeight / 2; });
+  Object.entries(groupStarts).forEach(([type, startY]) => {
+    svg.append("text").attr("x", -margin.left + 4).attr("y", startY - 5)
+      .attr("fill", typeColors[type]).attr("class", "type-label").text(type);
+  });
+
+  const tooltip = d3.select("#tooltip");
+  const rows = svg.selectAll(".row").data(data).enter().append("g");
+  const isGeneric = d => d.type.startsWith("Generic");
+
+  // Background
+  rows.append("rect").attr("x", -margin.left)
+    .attr("y", d => yPositions[d.name] - rowHeight / 2)
+    .attr("width", fullWidth).attr("height", rowHeight)
+    .attr("fill", (d, i) => i % 2 === 0 ? "#fafbfc" : "transparent").attr("rx", 4);
+
+  // Name labels
+  rows.append("text").attr("x", -10).attr("y", d => yPositions[d.name])
+    .attr("text-anchor", "end").attr("dominant-baseline", "central")
+    .attr("fill", "#374151").attr("font-size", "15px").attr("font-weight", "500")
+    .text(d => d.name);
+
+  // Range bars
+  rows.filter(d => d.low != null && d.high != null).append("rect")
+    .attr("x", d => x(d.low)).attr("y", d => yPositions[d.name] - 7)
+    .attr("width", d => x(d.high) - x(d.low)).attr("height", 14).attr("rx", 7)
+    .attr("fill", d => isGeneric(d) ? "#f3f4f6" : rangeFillColor)
+    .attr("stroke", d => isGeneric(d) ? "#d1d5db" : rangeColor).attr("stroke-width", 1.5);
+
+  // Dashed range (Martin)
+  rows.filter(d => d.low != null && d.high != null && d.best == null).append("line")
+    .attr("x1", d => x(d.low)).attr("x2", d => x(d.high))
+    .attr("y1", d => yPositions[d.name]).attr("y2", d => yPositions[d.name])
+    .attr("stroke", "#818cf8").attr("stroke-width", 2).attr("stroke-dasharray", "4,3");
+
+  // Best guess dots
+  rows.filter(d => d.best != null && d.low != null).append("circle")
+    .attr("cx", d => x(d.best)).attr("cy", d => yPositions[d.name])
+    .attr("r", 6).attr("fill", d => isGeneric(d) ? "#6b7280" : bestColor)
+    .attr("stroke", "white").attr("stroke-width", 2);
+
+  // Point-only
+  rows.filter(d => d.best != null && d.low == null && d.high == null).append("circle")
+    .attr("cx", d => x(d.best)).attr("cy", d => yPositions[d.name])
+    .attr("r", 6).attr("fill", bestColor).attr("fill-opacity", 0.45)
+    .attr("stroke", bestColor).attr("stroke-width", 1.5).attr("stroke-dasharray", "3,2");
+
+  // Value labels
+  rows.filter(d => d.best != null).append("text")
+    .attr("x", d => x(d.best)).attr("y", d => yPositions[d.name] - 13)
+    .attr("text-anchor", "middle").attr("fill", d => isGeneric(d) ? "#6b7280" : "#4338ca")
+    .attr("font-size", "12px").attr("font-weight", "600")
+    .text(d => d3.format(",")(d.best) + "x");
+
+  // Low/high labels
+  rows.filter(d => d.low != null).append("text")
+    .attr("x", d => x(d.low) - 5).attr("y", d => yPositions[d.name])
+    .attr("text-anchor", "end").attr("dominant-baseline", "central")
+    .attr("fill", "#9ca3af").attr("font-size", "11px").text(d => d.low + "x");
+  rows.filter(d => d.high != null).append("text")
+    .attr("x", d => x(d.high) + 5).attr("y", d => yPositions[d.name])
+    .attr("text-anchor", "start").attr("dominant-baseline", "central")
+    .attr("fill", "#9ca3af").attr("font-size", "11px").text(d => d3.format(",")(d.high) + "x");
+
+  // Hover
+  rows.append("rect").attr("x", -margin.left)
+    .attr("y", d => yPositions[d.name] - rowHeight / 2)
+    .attr("width", fullWidth).attr("height", rowHeight).attr("fill", "transparent").attr("cursor", "pointer")
+    .on("mouseover", function(event, d) {
+      let html = `<strong>${d.name}</strong> · ${d.type}<br>`;
+      if (d.low != null) html += `Low: ${d3.format(",")(d.low)}x · `;
+      if (d.best != null) html += `Best: ${d3.format(",")(d.best)}x · `;
+      if (d.high != null) html += `High: ${d3.format(",")(d.high)}x`;
+      tooltip.html(html).style("opacity", 1).style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 10) + "px");
+    })
+    .on("mousemove", function(event) { tooltip.style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 10) + "px"); })
+    .on("mouseout", function() { tooltip.style("opacity", 0); });
+})();
+
+// ========== Chart 1: R&D → Rate of Sales (diminishing returns) ==========
+(() => {
+  const ctx = document.getElementById('chart1').getContext('2d');
+  const eta = 0.45;
+  const k = 200 / Math.pow(500, eta);
+  const xVals = [];
+  const yVals = [];
+  for (let x = 50; x <= 3000; x += 25) {
+    xVals.push(x);
+    yVals.push(k * Math.pow(x, eta));
+  }
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: xVals,
+      datasets: [
+        {
+          label: 'Rate of Sales increase',
+          data: yVals,
+          borderColor: '#4472C4', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.4
+        },
+        {
+          label: 'Current best products',
+          data: xVals.map(x => x === 500 ? k * Math.pow(500, eta) : null),
+          borderColor: '#9B59B6', backgroundColor: '#9B59B6',
+          pointRadius: 8, pointStyle: 'circle', showLine: false
+        },
+        {
+          label: 'After R&D wins executed',
+          data: xVals.map(x => x === 800 ? k * Math.pow(800, eta) : null),
+          borderColor: '#E74C3C', backgroundColor: '#E74C3C',
+          pointRadius: 8, pointStyle: 'circle', showLine: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        title: { display: true, text: 'Declining Returns to R&D (Effect of R&D on Velocity, eta = 0.45)', color: '#666', font: { size: 13 } },
+        legend: { position: 'bottom', labels: { font: { size: 11 }, usePointStyle: true } }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'R&D$ (in $M)', font: { size: 11 } },
+          ticks: { callback: function(val) { return '$' + this.getLabelForValue(val).toLocaleString(); }, maxTicksLimit: 7, autoSkip: true },
+          min: 0, max: 3000
+        },
+        y: {
+          title: { display: true, text: 'Rate of Sales increase', font: { size: 11 } },
+          ticks: { callback: v => v.toFixed(0) + '%' },
+          min: 0, max: 500
+        }
+      }
+    }
+  });
+})();
+
+// ========== Chart 2: Rate of Sales → Distribution growth (LOG SCALE) ==========
+(() => {
+  const ctx = document.getElementById('chart2').getContext('2d');
+  // Power-law curves: on log y-axis these fan out nicely
+  // y = scale * (x/100)^power, clamped to min 0.1
+  function pwrCurve(x, scale, power) { return Math.max(0.1, scale * Math.pow(x / 100, power)); }
+
+  const points = [];
+  for (let x = 5; x <= 400; x += 2) points.push(x);
+
+  // Calibrated to match original chart:
+  // Low:  ~200% at x=400    → 12 * 4^2 = 192
+  // Med:  ~5,000% at x=400  → 80 * 4^3 = 5120
+  // High: ~15,000% at x=400 → 60 * 4^3.5 = 7680... need higher.
+  //       Try: 115 * 4^3.5 = 115 * 128 = 14720  ✓
+  const low  = points.map(x => ({ x, y: pwrCurve(x, 12, 2) }));
+  const med  = points.map(x => ({ x, y: pwrCurve(x, 80, 3) }));
+  const high = points.map(x => ({ x, y: pwrCurve(x, 115, 3.5) }));
+
+  new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [
+        { label: 'Low growth', data: low, borderColor: '#E74C3C', borderWidth: 2.5, pointRadius: 0, showLine: true, fill: false, tension: 0.3 },
+        { label: 'Medium growth', data: med, borderColor: '#4472C4', borderWidth: 2.5, pointRadius: 0, showLine: true, fill: false, tension: 0.3 },
+        { label: 'High growth', data: high, borderColor: '#F4A623', borderWidth: 2.5, pointRadius: 0, showLine: true, fill: false, tension: 0.3 },
+        {
+          label: 'Current best products',
+          data: [{ x: 200, y: pwrCurve(200, 80, 3) }],
+          borderColor: '#9B59B6', backgroundColor: '#9B59B6', pointRadius: 8, showLine: false
+        },
+        {
+          label: 'After R&D wins',
+          data: [{ x: 260, y: pwrCurve(260, 80, 3) }],
+          borderColor: '#E74C3C', backgroundColor: '#E74C3C', pointRadius: 8, showLine: false
+        },
+        {
+          label: 'US Seafood',
+          data: [{ x: 310, y: pwrCurve(310, 80, 3) }],
+          borderColor: '#4472C4', backgroundColor: '#4472C4', pointRadius: 9, showLine: false
+        },
+        {
+          label: 'US Meat',
+          data: [{ x: 395, y: 20000 }],
+          borderColor: '#000', backgroundColor: '#000', pointRadius: 9, showLine: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        title: { display: true, text: "Rate of Sales increase's effect on Distribution growth (0% = bean burger)", color: '#666', font: { size: 12 } },
+        legend: { position: 'bottom', labels: { font: { size: 10 }, usePointStyle: true } }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: 'Rate of Sales increase over old-school alternatives (%)', font: { size: 11 } },
+          ticks: { callback: v => v + '%', stepSize: 100 },
+          min: 0, max: 400
+        },
+        y: {
+          type: 'logarithmic',
+          title: { display: true, text: 'Distribution increase over old-school alternatives (%)', font: { size: 11 } },
+          ticks: {
+            callback: function(v) {
+              if ([0.1, 1, 10, 100, 1000, 10000].includes(v)) return v >= 1 ? v.toLocaleString() + '%' : v + '%';
+              return '';
+            }
+          },
+          min: 0.1, max: 50000
+        }
+      }
+    }
+  });
+})();
+
+// ========== Chart 3: R&D → Market share (S-curve) ==========
+(() => {
+  const ctx = document.getElementById('chart3').getContext('2d');
+  const L = 100;
+  const k_param = 0.0035;
+  const x0 = 2100;
+  const xVals = [];
+  const yVals = [];
+  for (let x = 0; x <= 3000; x += 25) {
+    xVals.push(x);
+    yVals.push(L / (1 + Math.exp(-k_param * (x - x0))));
+  }
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: xVals,
+      datasets: [
+        {
+          label: 'Market share', data: yVals,
+          borderColor: '#4472C4', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.4
+        },
+        {
+          label: 'Current best products',
+          data: xVals.map((x, i) => x === 500 ? yVals[i] : null),
+          borderColor: '#9B59B6', backgroundColor: '#9B59B6', pointRadius: 8, showLine: false
+        },
+        {
+          label: 'After R&D wins executed',
+          data: xVals.map((x, i) => x === 800 ? yVals[i] : null),
+          borderColor: '#E74C3C', backgroundColor: '#E74C3C', pointRadius: 8, showLine: false
+        },
+        {
+          label: 'Meat',
+          data: xVals.map((x, i) => x === 3000 ? yVals[i] : null),
+          borderColor: '#000', backgroundColor: '#000', pointRadius: 9, showLine: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        title: { display: true, text: 'R&D $M → Volume increase', color: '#666', font: { size: 13 } },
+        legend: { position: 'bottom', labels: { font: { size: 10 }, usePointStyle: true } }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'R&D $M', font: { size: 11 } },
+          ticks: { callback: function(val) { return '$' + this.getLabelForValue(val).toLocaleString(); }, maxTicksLimit: 7, autoSkip: true },
+          min: 0, max: 3000
+        },
+        y: {
+          title: { display: true, text: 'Market share (%)', font: { size: 11 } },
+          ticks: { callback: v => v.toFixed(0) + '%', stepSize: 25 },
+          min: 0, max: 125
+        }
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
